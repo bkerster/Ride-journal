@@ -169,6 +169,12 @@ async function findTown(q){
   if (!res.ok) throw new Error('search');
   return ((await res.json()).results || []).map(t => ({lat:+t.latitude.toFixed(2), lon:+t.longitude.toFixed(2), name:[t.name, t.admin1, t.country_code !== 'US' && t.country].filter(Boolean).join(', ')}));
 }
+async function townAt(lat, lon){         // OpenStreetMap: one lookup per ride opened, never in bulk
+  const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&accept-language=en&lat=${lat}&lon=${lon}`);
+  if (!res.ok) throw new Error('town');
+  const a = (await res.json()).address || {};
+  return [a.city || a.town || a.village || a.hamlet || a.municipality || a.county, a.state, a.country_code !== 'us' && a.country].filter(Boolean).join(', ');
+}
 function knownPlaces(skip){             // places from earlier rides, newest first
   const m = new Map();
   for (const r of [...rides].sort((a,b) => b.start - a.start)){
@@ -206,13 +212,17 @@ async function render(){
     return b;
   }));
 }
+function settingText(r){
+  const more = {Clinic:r.clinicName, Other:r.settingOther, Lesson:r.lessonAt === 'Other' ? (r.lessonOther || '').trim() || 'Other' : r.lessonAt}[r.setting];
+  return [r.setting, (more || '').trim()].filter(Boolean).join(': ');
+}
 function rideCard(r, thumb){
   const names = r.horses.map(horseName).join(', ') || 'No horse picked';
   return el('button',{class:'card',type:'button',onclick:() => go('edit', r)},
     el('div',{class:'row'},
       el('div',{},
         el('strong',{}, names),
-        el('div',{class:'mute'}, [day(r.start), mins(r) ? dur(mins(r)) : null, r.type].filter(Boolean).join(' · ')),
+        el('div',{class:'mute'}, [day(r.start), mins(r) ? dur(mins(r)) : null, settingText(r), r.type].filter(Boolean).join(' · ')),
         r.weather && el('div',{class:'mute'}, weatherText(r.weather)),
         r.notes && el('div',{class:'clip'}, r.notes)),
       thumb && el('img',{class:'thumb',src:thumb,alt:''})));
@@ -259,7 +269,7 @@ async function stopRide(){
   fillWeather();
 }
 async function newRide(x){
-  const r = {id:uid(), horses:[], type:'', place:'', feel:'', notes:'', weather:null, wantWeather:false, ...x};
+  const r = {id:uid(), horses:[], type:'', setting:'', settingOther:'', clinicName:'', lessonAt:'', lessonOther:'', place:'', feel:'', notes:'', weather:null, wantWeather:false, ...x};
   if (r.lat === undefined) { delete r.lat; delete r.lon; }
   const act = horses.filter(h => !h.retired);
   if (act.length === 1) r.horses = [act[0].id];
@@ -289,11 +299,19 @@ async function editView(r){
   const nh = el('input',{type:'text',placeholder:'New horse’s name','aria-label':'New horse’s name'});
   const addH = async e => { e.preventDefault(); const h = await addHorse(nh.value); if (!h) return; if (!r.horses.includes(h.id)) r.horses.push(h.id); nh.value = ''; saveRide(r); paintHorses(); };
 
-  const chips = (key, opts) => {
+  const chips = (key, opts, after) => {
     const box = el('div',{class:'chips'});
-    const paint = () => box.replaceChildren(...opts.map(o => el('button',{class:'chip',type:'button','aria-pressed':String(r[key] === o),onclick(){ r[key] = r[key] === o ? '' : o; saveRide(r); paint(); }}, o)));
+    const paint = () => box.replaceChildren(...opts.map(o => el('button',{class:'chip',type:'button','aria-pressed':String(r[key] === o),onclick(){ r[key] = r[key] === o ? '' : o; saveRide(r); paint(); if (after) after(); }}, o)));
     paint(); return box;
   };
+  const more = el('div');                // follow-up questions for the chosen setting
+  const paintSetting = () => more.replaceChildren(...(
+    r.setting === 'Clinic' ? text('clinicName','Clinic name','input',{type:'text'})
+    : r.setting === 'Other' ? text('settingOther','Other setting','input',{type:'text',placeholder:'Where you rode'})
+    : r.setting === 'Lesson' ? [el('div',{class:'lab'}, 'Lesson location'), chips('lessonAt',['Barn','Other'], paintSetting),
+        ...(r.lessonAt === 'Other' ? text('lessonOther','Other lesson location','input',{type:'text',placeholder:'Where the lesson was'}) : [])]
+    : []));
+  paintSetting();
 
   const wx = el('div');
   const lookup = async () => {
@@ -302,11 +320,22 @@ async function editView(r){
     catch { if (!same()) return; r.wantWeather = !r.weather; toast('Couldn’t get the weather right now. The app will try again later.'); }
     saveRide(r); if (paintWeather && current === r) paintWeather();
   };
+  const nameTown = async () => {         // GPS gives no name, so find the town
+    const {lat,lon} = r, named = x => (x.place || '').trim() || x.wxPlace;
+    if (lat === undefined || named(r)) return;
+    const twin = rides.find(x => x.lat === lat && x.lon === lon && named(x));
+    try {
+      const name = twin ? named(twin) : await townAt(lat, lon);
+      if (!name || r.lat !== lat || r.lon !== lon || named(r)) return;
+      r.wxPlace = name; saveRide(r); if (paintWeather && current === r) paintWeather();
+    } catch {}                           // tries again next time the ride is opened
+  };
   const setPlace = p => {
     r.lat = p.lat; r.lon = p.lon; r.wxPlace = p.wxPlace || '';
-    if (p.place) { r.place = p.place; const f = $('f-place'); if (f) f.value = p.place; }
+    r.place = p.place || '';
     r.weather = null; r.wantWeather = true; saveRide(r);
     if (paintWeather && current === r) paintWeather();
+    nameTown();
     return lookup();
   };
   paintWeather = () => wx.replaceChildren(...[
@@ -314,7 +343,7 @@ async function editView(r){
     r.lat !== undefined && el('p',{class:'mute'}, 'Location: ' + (r.wxPlace || (r.place || '').trim() || 'saved from your phone')),
     r.lat !== undefined && el('button',{class:'btn',type:'button',onclick(e){ e.target.disabled = true; e.target.textContent = 'Looking up weather…'; lookup(); }}, r.weather ? 'Look up again' : 'Try now')
   ].filter(Boolean));
-  paintWeather();
+  paintWeather(); nameTown();
   const known = knownPlaces(r);
   const places = known.length ? [el('p',{class:'mute'}, 'Places you’ve ridden'), el('div',{class:'chips',style:'margin-bottom:12px'}, known.map(p => el('button',{class:'chip',type:'button',onclick:() => setPlace(p)}, p.name)))] : [];
   const town = el('input',{type:'text',placeholder:'Town or ZIP code','aria-label':'Town or ZIP code near the stable'});
@@ -351,7 +380,7 @@ async function editView(r){
     el('div',{class:'lab'}, 'Horses'), hs,
     el('form',{class:'inline',onsubmit:addH}, nh, el('button',{class:'btn',type:'submit'}, 'Add')),
     ...time('start','Started'), ...time('end','Finished'), len,
-    ...text('place','Where you rode','input',{type:'text',placeholder:'Barn, trail or arena'}),
+    el('div',{class:'lab'}, 'Setting'), chips('setting',['Indoor','Outdoor 1','Outdoor 2','Field','Clinic','Lesson','Other'], paintSetting), more,
     el('div',{class:'lab'}, 'Weather'), wx,
     el('div',{class:'lab'}, r.lat === undefined ? 'Set the location' : 'Change the location'), ...places,
     el('form',{class:'inline',style:'margin-top:0',onsubmit:search}, town, el('button',{class:'btn',type:'submit'}, 'Search')), found, here,
@@ -452,7 +481,7 @@ async function backupView(){
       catch { toast('That file couldn’t be restored. Choose a Ride Journal backup.'); e.target.value = ''; }
     }})),
     el('h2',{}, 'Units'), units,
-    el('p',{class:'mute',style:'margin-top:24px'}, 'Weather data by Open-Meteo.com. Looking it up sends your approximate location (within about a kilometer) and the ride date. Town searches go there too.')
+    el('p',{class:'mute',style:'margin-top:24px'}, 'Weather data by Open-Meteo.com. Looking it up sends your approximate location (within about a kilometer) and the ride date. Town searches go there too. To name the town you rode in, the approximate location is also sent to OpenStreetMap. Town names ', el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener',style:'color:inherit'}, '© OpenStreetMap contributors'), '.')
   ];
 }
 async function restore(d){

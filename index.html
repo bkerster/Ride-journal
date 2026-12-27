@@ -12,8 +12,8 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f1;--card:#fff;--ink:#18231f;--mute:#5a6962;--line:#d8dfd9;--main:#1f5a46;--on:#fff;--soft:#dfeae3;--warn:#a93226}
-@media(prefers-color-scheme:dark){:root{--bg:#121a17;--card:#1c2723;--ink:#eaf0ec;--mute:#9fb0a7;--line:#33413b;--main:#7fcbab;--on:#0e211a;--soft:#263a32;--warn:#ff9b8c}}
+:root{color-scheme:light dark;--bg:#f3f5f1;--card:#fff;--ink:#18231f;--mute:#5a6962;--line:#d8dfd9;--main:#1f5a46;--on:#fff;--soft:#dfeae3;--warn:#a93226;--f1:#123f30;--f2:#33785e;--f3:#5b9a80;--f4:#84b8a2}
+@media(prefers-color-scheme:dark){:root{--bg:#121a17;--card:#1c2723;--ink:#eaf0ec;--mute:#9fb0a7;--line:#33413b;--main:#7fcbab;--on:#0e211a;--soft:#263a32;--warn:#ff9b8c;--f1:#c3efdc;--f2:#7fcbab;--f3:#4f957a;--f4:#3a6f5b}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
@@ -52,8 +52,41 @@ textarea{min-height:130px;resize:vertical}
 .file{display:flex;align-items:center;justify-content:center;margin:0 0 10px;position:relative;font-size:17px}
 .file input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .file:focus-within{outline:3px solid var(--main);outline-offset:2px}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:2px}
 .note{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:15px;margin-bottom:12px}
+.dates{display:flex;gap:10px}
+.dates>div{flex:1;min-width:0}
+.filters{margin-top:14px;border-top:1px solid var(--line)}
+summary{min-height:48px;padding:12px 0;font-weight:600;cursor:pointer}
+.filters .lab:first-child{margin-top:0}
+.filters[open]{padding-bottom:16px}
+.switch{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:52px;padding:0;margin:0 0 14px;border:solid var(--line);border-width:1px 0;background:none;color:inherit;font:inherit;text-align:left}
+.switch span{flex:none;width:48px;height:28px;border-radius:14px;background:var(--mute);padding:3px}
+.switch span::before{content:'';display:block;width:22px;height:22px;border-radius:50%;background:var(--card)}
+.switch[aria-checked=true] span{background:var(--main)}
+.switch[aria-checked=true] span::before{margin-left:20px}
+.hero .big{font-size:56px;font-weight:700;line-height:1.1}
+.bar{display:block;width:100%;min-height:44px;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.bar>span{display:block}
+.bar .top{display:flex;justify-content:space-between;gap:12px}
+.top span{min-width:0;overflow-wrap:anywhere}
+.top b{flex:none}
+button.bar .top span{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.track{margin:4px 0}
+.track span{display:block;height:10px;min-width:4px;background:var(--main);border-radius:0 4px 4px 0}
+.bar>.stack{display:flex;gap:2px;height:10px;margin:6px 0;border-radius:5px;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px;margin-bottom:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+.cal-head{display:flex;align-items:center;gap:8px;text-align:center;margin-bottom:8px}
+.cal-head>div{flex:1}
+.cal-head .btn{width:48px;margin:0;padding:0;font-size:24px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin-bottom:10px}
+.dow{font-size:13px;color:var(--mute)}
+.cal-day{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0;border:0;border-radius:10px;background:none;color:var(--mute);font:inherit}
+.cal-day.rode{background:var(--main);color:var(--on);font-weight:700}
+.cal-day.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal-day.rode.today{box-shadow:inset 0 0 0 2px var(--main),inset 0 0 0 4px var(--on)}
+.cal-day[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
 #viewer{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 #viewer img{flex:1;min-height:0;width:100%;object-fit:contain}
 #viewer .inline{padding:12px;margin:0}
@@ -198,17 +231,21 @@ async function fillWeather(){           // rides logged without signal
 }
 
 // ---------- views ----------
-let view = 'journal', current = null, paintWeather = null, tick = null;
-function go(v, item){ view = v; current = item || null; render(); scrollTo(0,0); }
+const SETTINGS = ['Indoor','Outdoor 1','Outdoor 2','Field','Clinic','Lesson','Other'];
+const TYPES = ['Trail','Arena','Lesson','Jumping','Dressage','Groundwork','Lunging','Free lunging','Show','Other'];
+const UNMOUNTED = ['Groundwork','Lunging','Free lunging'];
+const FEELS = ['Great','Good','Okay','Tough'];
+let view = 'journal', current = null, paintWeather = null, tick = null, back = 'journal';   // back: where Done on a ride returns to
+function go(v, item){ if (v === 'edit') back = view === 'stats' ? 'stats' : 'journal'; view = v; current = item || null; render(); scrollTo(0,0); }
 async function render(){
   clearInterval(tick); paintWeather = null;
   const v = view, item = current;
-  const body = await ({journal:journalView, horses:horsesView, horse:horseView, edit:editView, backup:backupView}[v])(item);
+  const body = await ({journal:journalView, horses:horsesView, horse:horseView, stats:statsView, edit:editView, backup:backupView}[v])(item);
   if (v !== view || item !== current) return;
   $('app').replaceChildren(...body.filter(Boolean));
-  $('nav').replaceChildren(...[['journal','Journal'],['horses','Horses'],['backup','Backup']].map(([k,t]) => {
+  $('nav').replaceChildren(...[['journal','Journal'],['horses','Horses'],['stats','Stats'],['backup','Backup']].map(([k,t]) => {
     const b = el('button',{type:'button',onclick:() => go(k)}, t);
-    if (k === v || (k === 'journal' && v === 'edit') || (k === 'horses' && v === 'horse')) b.setAttribute('aria-current','page');
+    if (k === v || (v === 'edit' && k === back) || (k === 'horses' && v === 'horse')) b.setAttribute('aria-current','page');
     return b;
   }));
 }
@@ -380,19 +417,19 @@ async function editView(r){
     el('div',{class:'lab'}, 'Horses'), hs,
     el('form',{class:'inline',onsubmit:addH}, nh, el('button',{class:'btn',type:'submit'}, 'Add')),
     ...time('start','Started'), ...time('end','Finished'), len,
-    el('div',{class:'lab'}, 'Setting'), chips('setting',['Indoor','Outdoor 1','Outdoor 2','Field','Clinic','Lesson','Other'], paintSetting), more,
+    el('div',{class:'lab'}, 'Setting'), chips('setting',SETTINGS, paintSetting), more,
     el('div',{class:'lab'}, 'Weather'), wx,
     el('div',{class:'lab'}, r.lat === undefined ? 'Set the location' : 'Change the location'), ...places,
     el('form',{class:'inline',style:'margin-top:0',onsubmit:search}, town, el('button',{class:'btn',type:'submit'}, 'Search')), found, here,
-    el('div',{class:'lab'}, 'Type of ride'), chips('type',['Trail','Arena','Lesson','Jumping','Dressage','Groundwork','Lunging','Free lunging','Show','Other']),
-    el('div',{class:'lab'}, 'How it went'), chips('feel',['Great','Good','Okay','Tough']),
+    el('div',{class:'lab'}, 'Type of ride'), chips('type',TYPES),
+    el('div',{class:'lab'}, 'How it went'), chips('feel',FEELS),
     ...text('notes','Notes','textarea',{placeholder:'What you worked on, how your horse felt, tack, anything to remember'}),
     el('div',{class:'lab'}, 'Photos'), ph,
     el('label',{class:'btn file'}, 'Take or choose photos', pick),
-    el('button',{class:'btn main',type:'button',style:'margin-top:20px',onclick:() => go('journal')}, 'Done'),
+    el('button',{class:'btn main',type:'button',style:'margin-top:20px',onclick:() => go(back)}, 'Done'),
     twoTap('Delete ride','Tap again to delete this ride and its photos', async () => {
       for (const p of await photosOf(r.id)) await del('photos', p.id);
-      await del('rides', r.id); rides = rides.filter(x => x !== r); go('journal');
+      await del('rides', r.id); rides = rides.filter(x => x !== r); go(back);
     })
   ];
 }
@@ -448,6 +485,130 @@ async function horseView(h){
     el('button',{class:'btn',type:'button',onclick(){ h.retired = !h.retired; put('horses',h); go('horses'); }}, h.retired ? 'Riding this horse again' : 'Not riding this horse now'),
     !rs.length && twoTap('Delete horse','Tap again to delete', async () => { await del('horses',h.id); horses = horses.filter(x => x !== h); go('horses'); })
   ];
+}
+
+// ---------- stats ----------
+const stats = {period:'year', from:'', to:'', horses:[], settings:[], types:[], ground:false, open:false, month:null, day:''};
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const dayKey = t => toInput(t).slice(0,10);          // local date, like 2026-12-27
+const daysIn = list => new Set(list.map(r => dayKey(r.start))).size;
+const timeIn = list => dur(list.reduce((s,r) => s + mins(r), 0));
+function statRides(usePeriod){
+  const today = dayKey(Date.now()), {period,from,to} = stats;
+  return rides.filter(r => {
+    if (!stats.ground && UNMOUNTED.includes(r.type)) return false;
+    if (stats.horses.length && !r.horses.some(h => stats.horses.includes(h))) return false;
+    if (stats.settings.length && !stats.settings.includes(r.setting)) return false;
+    if (stats.types.length && !stats.types.includes(r.type)) return false;
+    if (!usePeriod || period === 'all') return true;
+    const k = dayKey(r.start);
+    if (period === 'month') return k.slice(0,7) === today.slice(0,7);
+    if (period === 'year') return k.slice(0,4) === today.slice(0,4);
+    return (!from || k >= from) && (!to || k <= to);
+  });
+}
+function groupRides(list, keysOf){                   // [key, rides] pairs, most days first
+  const m = new Map();
+  for (const r of list) for (const k of keysOf(r)) { if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
+  return [...m].sort((a,b) => daysIn(b[1]) - daysIn(a[1]) || b[1].length - a[1].length);
+}
+async function statsView(){
+  if (!rides.length) return [el('h1',{}, 'Stats'), el('p',{class:'mute'}, 'Your stats will show up here once you’ve logged a ride.')];
+  const th = await thumbs();
+  stats.horses = stats.horses.filter(id => horses.some(h => h.id === id));
+  if (!stats.month) { const n = new Date(); stats.month = [n.getFullYear(), n.getMonth()]; }
+  const periods = el('div',{class:'chips'}), filters = el('div'), count = el('summary'), out = el('div');
+  const date = (key,label) => el('div',{}, el('label',{for:'s-'+key}, label), el('input',{id:'s-'+key,type:'date',value:stats[key],onchange(e){ stats[key] = e.target.value; paint(); }}));
+  const dates = el('div',{class:'dates'}, date('from','From'), date('to','To'));
+  const more = el('details',{class:'filters',open:stats.open,ontoggle(){ stats.open = more.open; }}, count, filters);
+  const chip = (key, label, on, tap) => el('button',{class:'chip',type:'button','data-k':key,'aria-pressed':String(on),onclick(){ tap(); paint(); }}, label);
+  const pickMany = (key, title, opts) => [el('div',{class:'lab'}, title), el('div',{class:'chips'}, opts.map(([v,label]) =>
+    chip(key+v, label, stats[key].includes(v), () => { stats[key] = stats[key].includes(v) ? stats[key].filter(x => x !== v) : [...stats[key], v]; })))];
+  const ground = el('button',{class:'switch',type:'button',onclick(){
+    stats.ground = !stats.ground;
+    if (!stats.ground) stats.types = stats.types.filter(t => !UNMOUNTED.includes(t));
+    paint();
+  }}, 'Include groundwork and lunging', el('span',{'aria-hidden':'true'}));
+  ground.setAttribute('role','switch');
+
+  const bars = (title, groups, label, open) => {
+    const max = Math.max(...groups.map(g => daysIn(g[1])));
+    return [el('h2',{}, title), ...groups.map(([k,list]) => {
+      const n = daysIn(list), tap = open && open(k);
+      return el(tap ? 'button' : 'div',{class:'bar',...(tap ? {type:'button',onclick:tap} : {})},
+        el('span',{class:'top'}, el('span',{}, label(k)), el('b',{}, plural(n,'day'))),
+        el('span',{class:'track','aria-hidden':'true'}, el('span',{style:`width:${n/max*100}%`})),
+        el('span',{class:'mute'}, `${plural(list.length,'ride')} · ${timeIn(list)}`));
+    })];
+  };
+  const calendar = () => {
+    const [y,m] = stats.month, first = new Date(y,m,1), byDay = new Map(groupRides(statRides(false), r => [dayKey(r.start)]));
+    const move = n => () => { const d = new Date(y,m+n,1); stats.month = [d.getFullYear(), d.getMonth()]; stats.day = ''; paint(); };
+    const cells = [];
+    for (let i = 0; i < 7; i++) cells.push(el('div',{class:'dow'}, new Date(2023,0,1+i).toLocaleDateString(undefined,{weekday:'short'}).slice(0,3)));   // Jan 1, 2023 was a Sunday
+    for (let i = 0; i < first.getDay(); i++) cells.push(el('div'));
+    for (let d = 1, last = new Date(y,m+1,0).getDate(); d <= last; d++){
+      const at = new Date(y,m,d,12).getTime(), k = dayKey(at), list = byDay.get(k), now = k === dayKey(Date.now()) ? ' today' : '';
+      cells.push(list ? el('button',{class:'cal-day rode'+now,type:'button','data-k':'day'+k,'aria-pressed':String(stats.day === k),
+        'aria-label':`${new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}, ${plural(list.length,'ride')}`,
+        onclick(){ stats.day = stats.day === k ? '' : k; paint(); }}, String(d)) : el('div',{class:'cal-day'+now}, String(d)));
+    }
+    const inMonth = [...byDay].filter(([k]) => k.startsWith(`${y}-${String(m+1).padStart(2,'0')}`)).length;
+    const picked = [...(byDay.get(stats.day) || [])].sort((a,b) => a.start - b.start);
+    return [el('h2',{}, 'Calendar'),
+      el('div',{class:'cal-head'},
+        el('button',{class:'btn',type:'button','data-k':'prev','aria-label':'Previous month',onclick:move(-1)}, '‹'),
+        el('div',{}, el('strong',{}, first.toLocaleDateString(undefined,{month:'long',year:'numeric'})), el('div',{class:'mute'}, `${plural(inMonth,'day')} ridden`)),
+        el('button',{class:'btn',type:'button','data-k':'next','aria-label':'Next month',onclick:move(1)}, '›')),
+      el('div',{class:'cal'}, cells),
+      el('p',{class:'mute'}, 'Shows any month, whatever period is picked above. Filters still apply.'),
+      picked.length ? el('div',{class:'lab'}, day(picked[0].start)) : null,
+      ...picked.map(r => rideCard(r, th[r.id]))];
+  };
+  const mood = (name, list) => {
+    const parts = FEELS.map((f,i) => [f, i, list.filter(r => r.feel === f).length]).filter(p => p[2]);
+    return parts.length ? el('div',{class:'bar'}, el('span',{class:'top'}, el('span',{}, name)),
+      el('span',{class:'stack','aria-hidden':'true'}, parts.map(([f,i,n]) => el('span',{title:`${f}: ${n}`,style:`flex:${n};background:var(--f${i+1})`}))),
+      el('span',{class:'mute'}, parts.map(([f,,n]) => `${f} ${n}`).join(' · '))) : null;
+  };
+
+  function paint(){
+    const had = document.activeElement && document.activeElement.getAttribute('data-k');
+    periods.replaceChildren(...[['month','This month'],['year','This year'],['all','All time'],['custom','Custom']].map(([k,t]) => chip('p'+k, t, stats.period === k, () => { stats.period = k; })));
+    dates.hidden = stats.period !== 'custom';
+    const active = stats.horses.length + stats.settings.length + stats.types.length;
+    count.textContent = active ? `Filters (${active} on)` : 'Filters';
+    filters.replaceChildren(...(horses.length ? pickMany('horses','Horses', [...horses].sort((a,b) => a.name.localeCompare(b.name)).map(h => [h.id, h.name])) : []),
+      ...pickMany('settings','Setting', SETTINGS.map(s => [s,s])),
+      ...pickMany('types','Type of ride', TYPES.filter(t => stats.ground || !UNMOUNTED.includes(t)).map(t => [t,t])),
+      ...(active ? [el('button',{class:'btn',type:'button',style:'margin-top:16px',onclick(){ stats.horses = []; stats.settings = []; stats.types = []; paint(); }}, 'Clear filters')] : []));
+    ground.setAttribute('aria-checked', String(stats.ground));
+
+    const wrong = stats.period === 'custom' && stats.from && stats.to && stats.from > stats.to;
+    const list = wrong ? [] : statRides(true), total = daysIn(list);
+    const byHorse = groupRides(list, r => { const ids = stats.horses.length ? r.horses.filter(h => stats.horses.includes(h)) : r.horses; return ids.length ? ids : ['']; });
+    const horseLabel = k => k ? horseName(k) : 'No horse picked';
+    const rated = list.filter(r => FEELS.includes(r.feel)), unrated = list.length - rated.length;
+    const head = {month:'Days ridden this month', year:'Days ridden this year', all:'Days ridden, all time', custom:'Days ridden, custom dates'}[stats.period];
+    out.replaceChildren(...[
+      wrong ? el('div',{class:'note'}, 'The From date is after the To date.') : el('section',{class:'card hero'}, el('div',{}, head), el('div',{class:'big'}, String(total)),
+        el('div',{class:'mute'}, list.length ? `${plural(list.length,'ride')} · ${timeIn(list)}` : 'No rides match. Try another period or clear the filters.')),
+      ...(list.length ? bars('By horse', byHorse, horseLabel, k => { const h = horses.find(x => x.id === k); return h && (() => go('horse', h)); }) : []),
+      byHorse.reduce((s,g) => s + daysIn(g[1]), 0) > total && el('p',{class:'mute'}, 'A day on two horses counts for each, so these can add up to more than the total.'),
+      ...calendar(),
+      ...(list.length ? [
+        ...bars('Setting', groupRides(list, r => [r.setting || '']), k => k || 'Not set'),
+        ...bars('Type of ride', groupRides(list, r => [r.type || '']), k => k || 'Not set'),
+        el('h2',{}, 'How it went'),
+        rated.length ? el('div',{class:'legend'}, FEELS.map((f,i) => el('span',{}, el('i',{style:`background:var(--f${i+1})`}), f))) : null,
+        mood('All rides', rated), ...(rated.length ? byHorse.map(([k,l]) => mood(horseLabel(k), l)) : []),
+        unrated ? el('p',{class:'mute'}, rated.length ? `${plural(unrated,'ride')} not rated.` : 'None of these rides are rated yet.') : null
+      ] : [])
+    ].filter(Boolean));
+    if (had && !document.activeElement.getAttribute('data-k')) { const n = document.querySelector(`#app [data-k="${CSS.escape(had)}"]`); if (n) n.focus({preventScroll:true}); }
+  }
+  paint();
+  return [el('h1',{}, 'Stats'), periods, dates, more, ground, out];
 }
 
 async function backupView(){

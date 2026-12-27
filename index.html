@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ride Journal</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ride Journal">
+<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121a17" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f1;--card:#fff;--ink:#18231f;--mute:#5a6962;--line:#d8dfd9;--main:#1f5a46;--on:#fff;--soft:#dfeae3;--warn:#a93226}
+@media(prefers-color-scheme:dark){:root{--bg:#121a17;--card:#1c2723;--ink:#eaf0ec;--mute:#9fb0a7;--line:#33413b;--main:#7fcbab;--on:#0e211a;--soft:#263a32;--warn:#ff9b8c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:620px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(100px + env(safe-area-inset-bottom))}
+h1{font-size:30px;line-height:1.15;margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:19px;margin:26px 0 10px}
+p{margin:0 0 12px}
+.mute{color:var(--mute);font-size:15px}
+.card{display:block;width:100%;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 10px;text-align:left;font:inherit}
+.card strong{display:block;overflow-wrap:anywhere}
+.row{display:flex;gap:12px;align-items:center}
+.row>div{flex:1;min-width:0}
+.thumb{width:64px;height:64px;border-radius:10px;object-fit:cover;flex:none}
+.clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;padding:10px 16px;width:100%;margin:0 0 10px}
+.btn.main{background:var(--main);color:var(--on);border-color:var(--main)}
+.btn.warn{color:var(--warn)}
+.btn:disabled{opacity:.6}
+#timer{background:var(--main);color:var(--on);border-radius:18px;padding:18px;margin-bottom:10px}
+#clock{font-size:46px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;margin:2px 0 14px}
+#timer .btn{background:var(--on);color:var(--main);border:0;margin:0;font-size:19px;min-height:56px}
+nav{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav button{flex:1;max-width:200px;min-height:56px;border:0;background:none;color:var(--mute);font:inherit;font-size:16px}
+nav button[aria-current=page]{color:var(--main);font-weight:700;box-shadow:inset 0 3px var(--main)}
+label,.lab{display:block;font-weight:600;font-size:15px;margin:18px 0 6px}
+input:not([type=file]),select,textarea{width:100%;min-width:0;min-height:48px;font:inherit;font-size:17px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;-webkit-appearance:none;appearance:none}
+textarea{min-height:130px;resize:vertical}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;max-width:100%;overflow-wrap:anywhere}
+.chip[aria-pressed=true]{background:var(--main);color:var(--on);border-color:var(--main);font-weight:600}
+.inline{display:flex;gap:8px;margin-top:10px}
+.inline .btn{width:auto;margin:0;flex:none}
+.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.photos button{padding:0;border:0;background:none;aspect-ratio:1;border-radius:10px;overflow:hidden}
+.photos img{width:100%;height:100%;object-fit:cover;display:block}
+.file{display:flex;align-items:center;justify-content:center;margin:0 0 10px;position:relative;font-size:17px}
+.file input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.file:focus-within{outline:3px solid var(--main);outline-offset:2px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+.note{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:15px;margin-bottom:12px}
+#viewer{position:fixed;inset:0;background:#000;z-index:5;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#viewer img{flex:1;min-height:0;width:100%;object-fit:contain}
+#viewer .inline{padding:12px;margin:0}
+#viewer .btn{flex:1}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));margin:auto;max-width:560px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;z-index:6}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav" aria-label="Sections"></nav>
+<div id="viewer" role="dialog" aria-label="Photo" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+function el(tag, props, ...kids){
+  const n = document.createElement(tag);
+  for (const [k,v] of Object.entries(props || {})){
+    if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'class') n.className = v;
+    else if (k.includes('-') || k === 'for') n.setAttribute(k, v);
+    else n[k] = v;
+  }
+  n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return n;
+}
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const ls = {
+  get(k){ try { return JSON.parse(localStorage.getItem('rj.'+k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem('rj.'+k, JSON.stringify(v)); } catch {} }
+};
+let toastT;
+function toast(msg){ $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4000); }
+const toInput = t => { if (!t) return ''; const d = new Date(t); return new Date(t - d.getTimezoneOffset()*60000).toISOString().slice(0,16); };
+const mins = r => r.end && r.end > r.start ? Math.round((r.end - r.start)/60000) : 0;
+const dur = m => m >= 60 ? Math.floor(m/60) + ' h' + (m%60 ? ' ' + m%60 + ' min' : '') : m + ' min';
+const day = t => new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+const clock = t => new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+function twoTap(text, sure, fn){
+  let armed = false;
+  const b = el('button',{class:'btn warn',type:'button',onclick(){
+    if (armed) return fn();
+    armed = true; b.textContent = sure;
+    setTimeout(() => { armed = false; b.textContent = text; }, 4000);
+  }}, text);
+  return b;
+}
+
+// ---------- storage ----------
+let db = null;
+const mem = {rides:new Map(), horses:new Map(), photos:new Map()};
+function openDB(){
+  return new Promise(res => {
+    try {
+      const q = indexedDB.open('ride-journal', 1);
+      q.onupgradeneeded = () => {
+        q.result.createObjectStore('rides',{keyPath:'id'});
+        q.result.createObjectStore('horses',{keyPath:'id'});
+        q.result.createObjectStore('photos',{keyPath:'id'}).createIndex('rideId','rideId');
+      };
+      q.onsuccess = () => { db = q.result; res(); };
+      q.onerror = () => res();
+    } catch { res(); }
+  });
+}
+function tx(store, mode, fn){
+  return new Promise((ok, no) => {
+    const t = db.transaction(store, mode), q = fn(t.objectStore(store));
+    t.oncomplete = () => ok(q && q.result);
+    t.onerror = t.onabort = () => no(t.error);
+  });
+}
+const all = s => db ? tx(s,'readonly',o => o.getAll()) : Promise.resolve([...mem[s].values()]);
+const put = (s,v) => db ? tx(s,'readwrite',o => o.put(v)) : Promise.resolve(void mem[s].set(v.id, structuredClone(v)));
+const del = (s,id) => db ? tx(s,'readwrite',o => o.delete(id)) : Promise.resolve(void mem[s].delete(id));
+const photosOf = id => db ? tx('photos','readonly',o => o.index('rideId').getAll(id)) : Promise.resolve([...mem.photos.values()].filter(p => p.rideId === id));
+
+let rides = [], horses = [];
+const saveRide = r => put('rides', r).catch(() => toast('That change could not be saved. Your phone may be low on storage.'));
+const horseName = id => (horses.find(h => h.id === id) || {name:'Unknown horse'}).name;
+
+// ---------- weather (Open-Meteo, no key) ----------
+const CODES = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
+const metric = () => ls.get('units') === 'metric';
+function weatherText(w){
+  if (!w) return '';
+  return metric()
+    ? `${w.text}, ${Math.round(w.c)}°C, wind ${Math.round(w.kmh)} km/h, humidity ${Math.round(w.hum)}%`
+    : `${w.text}, ${Math.round(w.c*9/5+32)}°F, wind ${Math.round(w.kmh*.621371)} mph, humidity ${Math.round(w.hum)}%`;
+}
+function locate(){
+  return new Promise((ok,no) => {
+    if (!navigator.geolocation) return no(new Error('none'));
+    navigator.geolocation.getCurrentPosition(
+      p => ok({lat:+p.coords.latitude.toFixed(2), lon:+p.coords.longitude.toFixed(2)}), no,
+      {timeout:15000, maximumAge:600000});
+  });
+}
+async function fetchWeather(r){
+  const date = new Date(r.start).toISOString().slice(0,10);
+  const host = Date.now() - r.start > 80*864e5 ? 'archive-api.open-meteo.com/v1/archive' : 'api.open-meteo.com/v1/forecast';
+  const res = await fetch(`https://${host}?latitude=${r.lat}&longitude=${r.lon}&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&timezone=GMT&timeformat=unixtime&start_date=${date}&end_date=${date}`);
+  if (!res.ok) throw new Error('weather');
+  const h = (await res.json()).hourly;
+  let i = 0;
+  h.time.forEach((t,k) => { if (Math.abs(t*1000 - r.start) < Math.abs(h.time[i]*1000 - r.start)) i = k; });
+  if (h.temperature_2m[i] === null) throw new Error('no data');
+  return {c:h.temperature_2m[i], hum:h.relative_humidity_2m[i], kmh:h.wind_speed_10m[i], text:CODES[h.weather_code[i]] || 'Unknown'};
+}
+let filling = false;
+async function fillWeather(){           // rides logged without signal
+  if (filling) return;
+  filling = true;
+  let n = 0;
+  for (const r of rides.filter(r => r.wantWeather && r.lat !== undefined)){
+    const at = r.start;
+    try { const w = await fetchWeather(r); if (r.start !== at) continue; r.weather = w; r.wantWeather = false; await saveRide(r); n++; }
+    catch { break; }
+  }
+  filling = false;
+  if (n) { if (view === 'edit') { if (paintWeather) paintWeather(); } else render(); }
+}
+
+// ---------- views ----------
+let view = 'journal', current = null, paintWeather = null, tick = null;
+function go(v, item){ view = v; current = item || null; render(); scrollTo(0,0); }
+async function render(){
+  clearInterval(tick); paintWeather = null;
+  const v = view, item = current;
+  const body = await ({journal:journalView, horses:horsesView, horse:horseView, edit:editView, backup:backupView}[v])(item);
+  if (v !== view || item !== current) return;
+  $('app').replaceChildren(...body.filter(Boolean));
+  $('nav').replaceChildren(...[['journal','Journal'],['horses','Horses'],['backup','Backup']].map(([k,t]) => {
+    const b = el('button',{type:'button',onclick:() => go(k)}, t);
+    if (k === v || (k === 'journal' && v === 'edit') || (k === 'horses' && v === 'horse')) b.setAttribute('aria-current','page');
+    return b;
+  }));
+}
+function rideCard(r, thumb){
+  const names = r.horses.map(horseName).join(', ') || 'No horse picked';
+  return el('button',{class:'card',type:'button',onclick:() => go('edit', r)},
+    el('div',{class:'row'},
+      el('div',{},
+        el('strong',{}, names),
+        el('div',{class:'mute'}, [day(r.start), mins(r) ? dur(mins(r)) : null, r.type].filter(Boolean).join(' · ')),
+        r.weather && el('div',{class:'mute'}, weatherText(r.weather)),
+        r.notes && el('div',{class:'clip'}, r.notes)),
+      thumb && el('img',{class:'thumb',src:thumb,alt:''})));
+}
+async function thumbs(){ const m = {}; for (const p of await all('photos')) m[p.rideId] = m[p.rideId] || p.data; return m; }
+
+async function journalView(){
+  const active = ls.get('active') || memActive;
+  const box = el('section',{id:'timer'});
+  if (active){
+    const c = el('div',{id:'clock'});
+    const paint = () => { const s = Math.max(0, Math.floor((Date.now()-active.start)/1000)); c.textContent = [s/3600, s/60%60, s%60].map(x => String(Math.floor(x)).padStart(2,'0')).join(':'); };
+    paint(); tick = setInterval(paint, 1000);
+    box.append(el('div',{}, 'Riding since ' + clock(active.start)), c, el('button',{class:'btn',type:'button',onclick:stopRide}, 'Stop ride'));
+  } else {
+    box.append(el('div',{style:'margin-bottom:12px'}, 'Ready when you are'), el('button',{class:'btn',type:'button',onclick:startRide}, 'Start ride'));
+  }
+  const list = [...rides].sort((a,b) => b.start - a.start), th = await thumbs();
+  const now = new Date(), first = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const month = list.filter(r => r.start >= first);
+  return [
+    el('h1',{}, 'Ride Journal'),
+    !db && el('div',{class:'note'}, 'This is a preview, so nothing you enter here will be kept.'),
+    box,
+    el('button',{class:'btn',type:'button',onclick:() => newRide({start:Date.now()-36e5, end:Date.now()})}, 'Add a past ride'),
+    el('h2',{}, 'Rides'),
+    list.length ? el('p',{class:'mute'}, `This month: ${month.length} ${month.length === 1 ? 'ride' : 'rides'}, ${dur(month.reduce((s,r) => s+mins(r),0))}`)
+      : el('p',{class:'mute'}, 'Your rides will show up here. Start one now, or add one you already did.'),
+    ...list.map(r => rideCard(r, th[r.id]))
+  ];
+}
+let memActive = null;
+function startRide(){
+  const a = {start:Date.now()};
+  memActive = a; ls.set('active', a); render();
+  locate().then(p => { if (memActive === a) { Object.assign(a,p); ls.set('active', a); } })
+    .catch(() => toast('No location, so weather won’t fill in by itself. You can add it after the ride.'));
+}
+async function stopRide(){
+  const a = memActive || ls.get('active');
+  if (!a) return;
+  memActive = null; ls.set('active', null);
+  await newRide({start:a.start, end:Date.now(), lat:a.lat, lon:a.lon, wantWeather:a.lat !== undefined});
+  fillWeather();
+}
+async function newRide(x){
+  const r = {id:uid(), horses:[], type:'', place:'', feel:'', notes:'', weather:null, wantWeather:false, ...x};
+  if (r.lat === undefined) { delete r.lat; delete r.lon; }
+  const act = horses.filter(h => !h.retired);
+  if (act.length === 1) r.horses = [act[0].id];
+  rides.push(r); await saveRide(r); go('edit', r);
+}
+
+async function editView(r){
+  const len = el('p',{class:'mute',style:'margin-top:8px'});
+  const paintLen = () => len.textContent = r.end && r.end <= r.start ? 'The end time is before the start time.' : mins(r) ? 'Ride length: ' + dur(mins(r)) : 'Add an end time to get the ride length.';
+  paintLen();
+  const time = (key,label) => [el('label',{for:'f-'+key}, label), el('input',{id:'f-'+key,type:'datetime-local',value:toInput(r[key]),onchange(e){
+    const t = new Date(e.target.value).getTime();
+    if (key === 'start' && !t) { e.target.value = toInput(r.start); return; }
+    r[key] = t || null;
+    if (key === 'start' && r.weather && r.lat !== undefined) { r.weather = null; r.wantWeather = true; paintWeather(); fillWeather(); }
+    paintLen(); saveRide(r);
+  }})];
+  const text = (key,label,tag,extra) => [el('label',{for:'f-'+key}, label), el(tag,{id:'f-'+key,value:r[key]||'',oninput(e){ r[key] = e.target.value; saveRide(r); },...extra})];
+
+  const hs = el('div',{class:'chips'});
+  const paintHorses = () => hs.replaceChildren(...horses.filter(h => !h.retired || r.horses.includes(h.id)).map(h =>
+    el('button',{class:'chip',type:'button','aria-pressed':String(r.horses.includes(h.id)),onclick(){
+      r.horses = r.horses.includes(h.id) ? r.horses.filter(x => x !== h.id) : [...r.horses, h.id];
+      saveRide(r); paintHorses();
+    }}, h.name)));
+  paintHorses();
+  const nh = el('input',{type:'text',placeholder:'New horse’s name','aria-label':'New horse’s name'});
+  const addH = async e => { e.preventDefault(); const h = await addHorse(nh.value); if (!h) return; if (!r.horses.includes(h.id)) r.horses.push(h.id); nh.value = ''; saveRide(r); paintHorses(); };
+
+  const chips = (key, opts) => {
+    const box = el('div',{class:'chips'});
+    const paint = () => box.replaceChildren(...opts.map(o => el('button',{class:'chip',type:'button','aria-pressed':String(r[key] === o),onclick(){ r[key] = r[key] === o ? '' : o; saveRide(r); paint(); }}, o)));
+    paint(); return box;
+  };
+
+  const wx = el('div');
+  paintWeather = () => wx.replaceChildren(
+    r.weather ? el('p',{}, weatherText(r.weather)) : el('p',{class:'mute'}, r.wantWeather ? 'Weather will fill in when you have signal.' : 'No weather yet. This looks up the ride’s start time at your current location.'),
+    el('button',{class:'btn',type:'button',async onclick(e){
+      e.target.disabled = true; e.target.textContent = 'Looking up weather…';
+      try { if (r.lat === undefined) Object.assign(r, await locate()); }
+      catch { toast('Your location isn’t available. Check that location is allowed for this app.'); return paintWeather(); }
+      try { r.weather = await fetchWeather(r); r.wantWeather = false; }
+      catch { r.wantWeather = !r.weather; toast('Couldn’t reach the weather service. The app will try again later.'); }
+      saveRide(r); if (paintWeather && current === r) paintWeather();
+    }}, r.weather ? 'Look up again' : 'Get weather'));
+  paintWeather();
+
+  const ph = el('div',{class:'photos'});
+  const paintPhotos = async () => { const ps = await photosOf(r.id); ph.replaceChildren(...ps.map(p => el('button',{type:'button','aria-label':'Open photo',onclick:() => showPhoto(p, paintPhotos)}, el('img',{src:p.data,alt:'Ride photo'})))); };
+  await paintPhotos();
+  const pick = el('input',{type:'file',accept:'image/*',multiple:true,'aria-label':'Add photos',async onchange(e){
+    for (const f of [...e.target.files]) {
+      try { await put('photos',{id:uid(), rideId:r.id, data:await shrink(f)}); }
+      catch { toast('One photo couldn’t be added. Your phone may be low on storage.'); }
+    }
+    e.target.value = ''; paintPhotos();
+  }});
+
+  return [
+    el('h1',{}, day(r.start)),
+    el('p',{class:'mute'}, 'Changes save as you go.'),
+    el('div',{class:'lab'}, 'Horses'), hs,
+    el('form',{class:'inline',onsubmit:addH}, nh, el('button',{class:'btn',type:'submit'}, 'Add')),
+    ...time('start','Started'), ...time('end','Finished'), len,
+    el('div',{class:'lab'}, 'Weather'), wx,
+    el('div',{class:'lab'}, 'Type of ride'), chips('type',['Trail','Arena','Lesson','Jumping','Dressage','Groundwork','Show','Other']),
+    el('div',{class:'lab'}, 'How it went'), chips('feel',['Great','Good','Okay','Tough']),
+    ...text('place','Where','input',{type:'text',placeholder:'Barn, trail or arena'}),
+    ...text('notes','Notes','textarea',{placeholder:'What you worked on, how your horse felt, tack, anything to remember'}),
+    el('div',{class:'lab'}, 'Photos'), ph,
+    el('label',{class:'btn file'}, 'Take or choose photos', pick),
+    el('button',{class:'btn main',type:'button',style:'margin-top:20px',onclick:() => go('journal')}, 'Done'),
+    twoTap('Delete ride','Tap again to delete this ride and its photos', async () => {
+      for (const p of await photosOf(r.id)) await del('photos', p.id);
+      await del('rides', r.id); rides = rides.filter(x => x !== r); go('journal');
+    })
+  ];
+}
+function showPhoto(p, after){
+  const v = $('viewer'), close = () => { v.hidden = true; v.replaceChildren(); };
+  const c = el('button',{class:'btn',type:'button',onclick:close}, 'Close');
+  v.replaceChildren(el('img',{src:p.data,alt:'Ride photo'}), el('div',{class:'inline'}, c,
+    twoTap('Remove','Tap again to remove', async () => { await del('photos',p.id); close(); after(); })));
+  v.hidden = false; c.focus();
+}
+function shrink(file){
+  return new Promise((ok,no) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600/Math.max(im.naturalWidth, im.naturalHeight));
+      const c = el('canvas',{width:Math.round(im.naturalWidth*k),height:Math.round(im.naturalHeight*k)});
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg',.8));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('image')); };
+    im.src = url;
+  });
+}
+
+async function addHorse(name){
+  name = name.trim(); if (!name) return null;
+  const same = horses.find(h => h.name.toLowerCase() === name.toLowerCase());
+  if (same) { if (same.retired) { same.retired = false; await put('horses', same); } return same; }
+  const h = {id:uid(), name, notes:'', retired:false};
+  horses.push(h); await put('horses', h); return h;
+}
+const ridesOf = h => rides.filter(r => r.horses.includes(h.id)).sort((a,b) => b.start - a.start);
+async function horsesView(){
+  const inp = el('input',{type:'text',placeholder:'Horse’s name','aria-label':'Horse’s name'});
+  const card = h => { const rs = ridesOf(h); return el('button',{class:'card',type:'button',onclick:() => go('horse',h)},
+    el('strong',{}, h.name), el('div',{class:'mute'}, rs.length ? `${rs.length} ${rs.length === 1 ? 'ride' : 'rides'} · ${dur(rs.reduce((s,r) => s+mins(r),0))} · last ${day(rs[0].start)}` : 'No rides yet')); };
+  const on = horses.filter(h => !h.retired).sort((a,b) => a.name.localeCompare(b.name)), off = horses.filter(h => h.retired);
+  return [
+    el('h1',{}, 'Horses'),
+    el('form',{class:'inline',style:'margin:0 0 16px',onsubmit:async e => { e.preventDefault(); if (await addHorse(inp.value)) render(); }}, inp, el('button',{class:'btn main',type:'submit'}, 'Add')),
+    !on.length && el('p',{class:'mute'}, 'Add the horses you ride, then tap them when you log a ride.'),
+    ...on.map(card), off.length ? el('h2',{}, 'Not riding now') : null, ...off.map(card)
+  ];
+}
+async function horseView(h){
+  const rs = ridesOf(h), th = await thumbs();
+  return [
+    el('h1',{}, h.name),
+    el('label',{for:'h-name'}, 'Name'), el('input',{id:'h-name',type:'text',value:h.name,onchange(e){ const n = e.target.value.trim(); if (n) { h.name = n; put('horses',h); render(); } else e.target.value = h.name; }}),
+    el('label',{for:'h-notes'}, 'Notes'), el('textarea',{id:'h-notes',value:h.notes||'',placeholder:'Tack, quirks, feed, farrier dates',oninput(e){ h.notes = e.target.value; put('horses',h); }}),
+    el('h2',{}, rs.length ? `${rs.length} ${rs.length === 1 ? 'ride' : 'rides'}, ${dur(rs.reduce((s,r) => s+mins(r),0))}` : 'No rides yet'),
+    ...rs.map(r => rideCard(r, th[r.id])),
+    el('button',{class:'btn',type:'button',onclick(){ h.retired = !h.retired; put('horses',h); go('horses'); }}, h.retired ? 'Riding this horse again' : 'Not riding this horse now'),
+    !rs.length && twoTap('Delete horse','Tap again to delete', async () => { await del('horses',h.id); horses = horses.filter(x => x !== h); go('horses'); })
+  ];
+}
+
+async function backupView(){
+  const last = ls.get('backup');
+  const units = el('select',{id:'units',onchange(e){ ls.set('units', e.target.value); }}, el('option',{value:'us'}, '°F and mph'), el('option',{value:'metric'}, '°C and km/h'));
+  units.value = metric() ? 'metric' : 'us';
+  const slot = el('div');
+  return [
+    el('h1',{}, 'Backup'),
+    el('p',{}, 'Your journal lives only on this phone. Save a backup now and then to Files or iCloud Drive.'),
+    el('p',{class:'mute'}, last ? 'Last backup: ' + day(last) : 'No backup yet.'),
+    el('button',{class:'btn main',type:'button',async onclick(e){
+      const b = e.target; b.disabled = true; b.textContent = 'Preparing…';
+      const data = JSON.stringify({app:'ride-journal',version:1,rides,horses,photos:await all('photos')});
+      const file = new File([data], `ride-journal-${toInput(Date.now()).slice(0,10)}.json`, {type:'application/json'});
+      b.remove();
+      // A fresh tap is needed to open the share sheet once a big file is ready.
+      slot.replaceChildren(el('button',{class:'btn main',type:'button',async onclick(){
+        try {
+          if (navigator.canShare && navigator.canShare({files:[file]})) await navigator.share({files:[file]});
+          else { const u = URL.createObjectURL(file); el('a',{href:u,download:file.name}).click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+          ls.set('backup', Date.now()); render();
+        } catch (x) { if (x.name !== 'AbortError') toast('The backup couldn’t be saved. Please try again.'); }
+      }}, `Save backup file (${(file.size/1048576).toFixed(1)} MB)`));
+    }}, 'Make a backup'), slot,
+    el('h2',{}, 'Restore'),
+    el('p',{class:'mute'}, 'Rides in the backup are added to this phone. If a ride is in both, the backup’s version is used.'),
+    el('label',{class:'btn file'}, 'Choose a backup file', el('input',{type:'file',accept:'.json,application/json','aria-label':'Choose a backup file',async onchange(e){
+      const f = e.target.files[0]; if (!f) return;
+      try { const n = await restore(JSON.parse(await f.text())); toast(`Restored ${n} ${n === 1 ? 'ride' : 'rides'}.`); go('journal'); }
+      catch { toast('That file couldn’t be restored. Choose a Ride Journal backup.'); e.target.value = ''; }
+    }})),
+    el('h2',{}, 'Units'), units,
+    el('p',{class:'mute',style:'margin-top:24px'}, 'Weather data by Open-Meteo.com. Looking it up sends your approximate location (within about a kilometer) and the ride date.')
+  ];
+}
+async function restore(d){
+  if (!d || d.app !== 'ride-journal' || ![d.rides,d.horses,d.photos].every(Array.isArray)) throw new Error('format');
+  const str = x => typeof x === 'string';
+  if (!d.rides.every(r => r && str(r.id) && Number.isFinite(r.start) && Array.isArray(r.horses)) || !d.horses.every(h => h && str(h.id) && str(h.name)) ||
+      !d.photos.every(p => p && str(p.id) && str(p.rideId) && str(p.data) && p.data.startsWith('data:image/'))) throw new Error('format');
+  for (const s of ['horses','photos','rides']) for (const x of d[s]) await put(s,x);
+  await load(); return d.rides.length;
+}
+async function load(){ rides = await all('rides'); horses = await all('horses'); }
+
+(async () => {
+  await openDB(); await load(); memActive = ls.get('active');
+  await render(); fillWeather();
+  addEventListener('online', fillWeather);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fillWeather(); });
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>

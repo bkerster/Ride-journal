@@ -10,6 +10,7 @@ A simple journal for horseback rides that runs in your phone's browser. Time a r
 - **Ride details**: horses, setting (indoor, outdoor, field, clinic, lesson and so on), type of ride, how it went, notes and photos
 - **Weather** filled in from the ride's time and location, in °F/mph or °C/km/h
 - **Horses**: notes, ride count and total time for each one
+- **Stats**: days ridden, overall and by horse, with filters, a calendar, and a look at how rides went
 - **Backup and restore** to a file you keep
 - **Works offline** after the first visit; weather and town names fill in later, when you have signal
 

@@ -102,7 +102,9 @@ button.bar .top span{text-decoration:underline;text-decoration-color:var(--line)
 <script>
 'use strict';
 // ---------- helpers ----------
+/** Finds an element by its id. */
 const $ = id => document.getElementById(id);
+/** Creates an element. Props starting with "on" become event listeners, names with a dash become attributes, and empty children are skipped. */
 function el(tag, props, ...kids){
   const n = document.createElement(tag);
   for (const [k,v] of Object.entries(props || {})){
@@ -114,18 +116,27 @@ function el(tag, props, ...kids){
   n.append(...kids.flat().filter(x => x !== null && x !== undefined && x !== false));
   return n;
 }
+/** Makes a unique id for a new ride, horse or photo. */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+/** Reads and writes small settings in localStorage. Storage errors are ignored. */
 const ls = {
   get(k){ try { return JSON.parse(localStorage.getItem('rj.'+k)); } catch { return null; } },
   set(k,v){ try { localStorage.setItem('rj.'+k, JSON.stringify(v)); } catch {} }
 };
 let toastT;
+/** Shows a short message at the bottom of the screen for 4 seconds. */
 function toast(msg){ $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4000); }
+/** Formats a timestamp in local time for a datetime-local input. */
 const toInput = t => { if (!t) return ''; const d = new Date(t); return new Date(t - d.getTimezoneOffset()*60000).toISOString().slice(0,16); };
+/** Returns a ride's length in minutes, or 0 if it has no valid end time. */
 const mins = r => r.end && r.end > r.start ? Math.round((r.end - r.start)/60000) : 0;
+/** Formats minutes as text, such as "1 h 20 min". */
 const dur = m => m >= 60 ? Math.floor(m/60) + ' h' + (m%60 ? ' ' + m%60 + ' min' : '') : m + ' min';
+/** Formats a timestamp as a readable date. */
 const day = t => new Date(t).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'});
+/** Formats a timestamp as a time of day. */
 const clock = t => new Date(t).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+/** Creates a button that needs a second tap within 4 seconds before it runs fn. */
 function twoTap(text, sure, fn){
   let armed = false;
   const b = el('button',{class:'btn warn',type:'button',onclick(){
@@ -139,6 +150,7 @@ function twoTap(text, sure, fn){
 // ---------- storage ----------
 let db = null;
 const mem = {rides:new Map(), horses:new Map(), photos:new Map()};
+/** Opens the database, creating its stores on first use. If it can't open, db stays null and data is kept only in memory. */
 function openDB(){
   return new Promise(res => {
     try {
@@ -153,6 +165,7 @@ function openDB(){
     } catch { res(); }
   });
 }
+/** Runs one database request and resolves with its result once the transaction finishes. */
 function tx(store, mode, fn){
   return new Promise((ok, no) => {
     const t = db.transaction(store, mode), q = fn(t.objectStore(store));
@@ -160,24 +173,33 @@ function tx(store, mode, fn){
     t.onerror = t.onabort = () => no(t.error);
   });
 }
+/** Gets every record in a store. */
 const all = s => db ? tx(s,'readonly',o => o.getAll()) : Promise.resolve([...mem[s].values()]);
+/** Adds or replaces a record in a store. */
 const put = (s,v) => db ? tx(s,'readwrite',o => o.put(v)) : Promise.resolve(void mem[s].set(v.id, structuredClone(v)));
+/** Deletes a record from a store by id. */
 const del = (s,id) => db ? tx(s,'readwrite',o => o.delete(id)) : Promise.resolve(void mem[s].delete(id));
+/** Gets the photos that belong to a ride. */
 const photosOf = id => db ? tx('photos','readonly',o => o.index('rideId').getAll(id)) : Promise.resolve([...mem.photos.values()].filter(p => p.rideId === id));
 
 let rides = [], horses = [];
+/** Saves a ride and tells the user if that fails. */
 const saveRide = r => put('rides', r).catch(() => toast('That change could not be saved. Your phone may be low on storage.'));
+/** Returns a horse's name from its id. */
 const horseName = id => (horses.find(h => h.id === id) || {name:'Unknown horse'}).name;
 
 // ---------- weather (Open-Meteo, no key) ----------
 const CODES = {0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',48:'Freezing fog',51:'Light drizzle',53:'Drizzle',55:'Heavy drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Light showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Heavy snow showers',95:'Thunderstorm',96:'Thunderstorm, hail',99:'Thunderstorm, hail'};
+/** Returns true if the user chose metric units. */
 const metric = () => ls.get('units') === 'metric';
+/** Formats saved weather as text in the user's units. */
 function weatherText(w){
   if (!w) return '';
   return metric()
     ? `${w.text}, ${Math.round(w.c)}°C, wind ${Math.round(w.kmh)} km/h, humidity ${Math.round(w.hum)}%`
     : `${w.text}, ${Math.round(w.c*9/5+32)}°F, wind ${Math.round(w.kmh*.621371)} mph, humidity ${Math.round(w.hum)}%`;
 }
+/** Gets the phone's location, rounded to about a kilometer. */
 function locate(){
   return new Promise((ok,no) => {
     if (!navigator.geolocation) return no(new Error('none'));
@@ -186,6 +208,7 @@ function locate(){
       {timeout:15000, maximumAge:600000});
   });
 }
+/** Fetches the weather for the hour closest to a ride's start. */
 async function fetchWeather(r){
   const date = new Date(r.start).toISOString().slice(0,10);
   const host = Date.now() - r.start > 80*864e5 ? 'archive-api.open-meteo.com/v1/archive' : 'api.open-meteo.com/v1/forecast';
@@ -197,18 +220,21 @@ async function fetchWeather(r){
   if (h.temperature_2m[i] === null) throw new Error('no data');
   return {c:h.temperature_2m[i], hum:h.relative_humidity_2m[i], kmh:h.wind_speed_10m[i], text:CODES[h.weather_code[i]] || 'Unknown'};
 }
+/** Searches for towns by name or ZIP code. */
 async function findTown(q){
   const res = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name=' + encodeURIComponent(q.split(',')[0].trim()));
   if (!res.ok) throw new Error('search');
   return ((await res.json()).results || []).map(t => ({lat:+t.latitude.toFixed(2), lon:+t.longitude.toFixed(2), name:[t.name, t.admin1, t.country_code !== 'US' && t.country].filter(Boolean).join(', ')}));
 }
-async function townAt(lat, lon){         // OpenStreetMap: one lookup per ride opened, never in bulk
+/** Finds the town at a location using OpenStreetMap. Call it once per ride opened, never in bulk. */
+async function townAt(lat, lon){
   const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&accept-language=en&lat=${lat}&lon=${lon}`);
   if (!res.ok) throw new Error('town');
   const a = (await res.json()).address || {};
   return [a.city || a.town || a.village || a.hamlet || a.municipality || a.county, a.state, a.country_code !== 'us' && a.country].filter(Boolean).join(', ');
 }
-function knownPlaces(skip){             // places from earlier rides, newest first
+/** Lists up to six named places from other rides, newest first. */
+function knownPlaces(skip){
   const m = new Map();
   for (const r of [...rides].sort((a,b) => b.start - a.start)){
     const name = (r.place || '').trim() || r.wxPlace;
@@ -217,7 +243,8 @@ function knownPlaces(skip){             // places from earlier rides, newest fir
   return [...m.values()].slice(0,6);
 }
 let filling = false;
-async function fillWeather(){           // rides logged without signal
+/** Fetches missing weather for rides logged without signal. */
+async function fillWeather(){
   if (filling) return;
   filling = true;
   let n = 0;
@@ -236,7 +263,9 @@ const TYPES = ['Trail','Arena','Lesson','Jumping','Dressage','Groundwork','Lungi
 const UNMOUNTED = ['Groundwork','Lunging','Free lunging'];
 const FEELS = ['Great','Good','Okay','Tough'];
 let view = 'journal', current = null, paintWeather = null, tick = null, back = 'journal';   // back: where Done on a ride returns to
+/** Switches to a view, optionally for one ride or horse, and scrolls to the top. */
 function go(v, item){ if (v === 'edit') back = view === 'stats' ? 'stats' : 'journal'; view = v; current = item || null; render(); scrollTo(0,0); }
+/** Draws the current view and the navigation bar. */
 async function render(){
   clearInterval(tick); paintWeather = null;
   const v = view, item = current;
@@ -249,10 +278,12 @@ async function render(){
     return b;
   }));
 }
+/** Describes a ride's setting with its details, such as "Clinic: Smith clinic". */
 function settingText(r){
   const more = {Clinic:r.clinicName, Other:r.settingOther, Lesson:r.lessonAt === 'Other' ? (r.lessonOther || '').trim() || 'Other' : r.lessonAt}[r.setting];
   return [r.setting, (more || '').trim()].filter(Boolean).join(': ');
 }
+/** Creates the tappable summary card for a ride. */
 function rideCard(r, thumb){
   const names = r.horses.map(horseName).join(', ') || 'No horse picked';
   return el('button',{class:'card',type:'button',onclick:() => go('edit', r)},
@@ -264,13 +295,16 @@ function rideCard(r, thumb){
         r.notes && el('div',{class:'clip'}, r.notes)),
       thumb && el('img',{class:'thumb',src:thumb,alt:''})));
 }
+/** Maps each ride id to its first photo. */
 async function thumbs(){ const m = {}; for (const p of await all('photos')) m[p.rideId] = m[p.rideId] || p.data; return m; }
 
+/** Builds the Journal tab: the ride timer and the list of rides. */
 async function journalView(){
   const active = ls.get('active') || memActive;
   const box = el('section',{id:'timer'});
   if (active){
     const c = el('div',{id:'clock'});
+    /** Updates the running time on the clock. */
     const paint = () => { const s = Math.max(0, Math.floor((Date.now()-active.start)/1000)); c.textContent = [s/3600, s/60%60, s%60].map(x => String(Math.floor(x)).padStart(2,'0')).join(':'); };
     paint(); tick = setInterval(paint, 1000);
     box.append(el('div',{}, 'Riding since ' + clock(active.start)), c, el('button',{class:'btn',type:'button',onclick:stopRide}, 'Stop ride'));
@@ -292,12 +326,14 @@ async function journalView(){
   ];
 }
 let memActive = null;
+/** Starts the ride timer and saves the location if it's available. */
 function startRide(){
   const a = {start:Date.now()};
   memActive = a; ls.set('active', a); render();
   locate().then(p => { if (memActive === a) { Object.assign(a,p); ls.set('active', a); } })
     .catch(() => toast('No location, so weather won’t fill in by itself. You can add it after the ride.'));
 }
+/** Stops the timer and opens the finished ride for editing. */
 async function stopRide(){
   const a = memActive || ls.get('active');
   if (!a) return;
@@ -305,6 +341,7 @@ async function stopRide(){
   await newRide({start:a.start, end:Date.now(), lat:a.lat, lon:a.lon, wantWeather:a.lat !== undefined});
   fillWeather();
 }
+/** Creates and saves a ride, then opens it. Values in x override the defaults. */
 async function newRide(x){
   const r = {id:uid(), horses:[], type:'', setting:'', settingOther:'', clinicName:'', lessonAt:'', lessonOther:'', place:'', feel:'', notes:'', weather:null, wantWeather:false, ...x};
   if (r.lat === undefined) { delete r.lat; delete r.lon; }
@@ -313,10 +350,13 @@ async function newRide(x){
   rides.push(r); await saveRide(r); go('edit', r);
 }
 
+/** Builds the page for viewing and editing a ride. Changes save as they are made. */
 async function editView(r){
   const len = el('p',{class:'mute',style:'margin-top:8px'});
+  /** Updates the ride length text. */
   const paintLen = () => len.textContent = r.end && r.end <= r.start ? 'The end time is before the start time.' : mins(r) ? 'Ride length: ' + dur(mins(r)) : 'Add an end time to get the ride length.';
   paintLen();
+  /** Creates a labeled date and time input for a ride field. */
   const time = (key,label) => [el('label',{for:'f-'+key}, label), el('input',{id:'f-'+key,type:'datetime-local',value:toInput(r[key]),onchange(e){
     const t = new Date(e.target.value).getTime();
     if (key === 'start' && !t) { e.target.value = toInput(r.start); return; }
@@ -324,9 +364,11 @@ async function editView(r){
     if (key === 'start' && r.weather && r.lat !== undefined) { r.weather = null; r.wantWeather = true; paintWeather(); fillWeather(); }
     paintLen(); saveRide(r);
   }})];
+  /** Creates a labeled text input for a ride field. */
   const text = (key,label,tag,extra) => [el('label',{for:'f-'+key}, label), el(tag,{id:'f-'+key,value:r[key]||'',oninput(e){ r[key] = e.target.value; saveRide(r); },...extra})];
 
   const hs = el('div',{class:'chips'});
+  /** Redraws the horse chips. */
   const paintHorses = () => hs.replaceChildren(...horses.filter(h => !h.retired || r.horses.includes(h.id)).map(h =>
     el('button',{class:'chip',type:'button','aria-pressed':String(r.horses.includes(h.id)),onclick(){
       r.horses = r.horses.includes(h.id) ? r.horses.filter(x => x !== h.id) : [...r.horses, h.id];
@@ -334,14 +376,17 @@ async function editView(r){
     }}, h.name)));
   paintHorses();
   const nh = el('input',{type:'text',placeholder:'New horse’s name','aria-label':'New horse’s name'});
+  /** Adds the typed horse and selects it for this ride. */
   const addH = async e => { e.preventDefault(); const h = await addHorse(nh.value); if (!h) return; if (!r.horses.includes(h.id)) r.horses.push(h.id); nh.value = ''; saveRide(r); paintHorses(); };
 
+  /** Creates chips for picking one value of a ride field. The optional after callback runs on each tap. */
   const chips = (key, opts, after) => {
     const box = el('div',{class:'chips'});
     const paint = () => box.replaceChildren(...opts.map(o => el('button',{class:'chip',type:'button','aria-pressed':String(r[key] === o),onclick(){ r[key] = r[key] === o ? '' : o; saveRide(r); paint(); if (after) after(); }}, o)));
     paint(); return box;
   };
   const more = el('div');                // follow-up questions for the chosen setting
+  /** Shows the follow-up questions for the chosen setting. */
   const paintSetting = () => more.replaceChildren(...(
     r.setting === 'Clinic' ? text('clinicName','Clinic name','input',{type:'text'})
     : r.setting === 'Other' ? text('settingOther','Other setting','input',{type:'text',placeholder:'Where you rode'})
@@ -351,13 +396,15 @@ async function editView(r){
   paintSetting();
 
   const wx = el('div');
+  /** Fetches this ride's weather, ignoring the result if the time or location has changed since. */
   const lookup = async () => {
     const {start,lat,lon} = r, same = () => r.start === start && r.lat === lat && r.lon === lon;
     try { const w = await fetchWeather(r); if (!same()) return; r.weather = w; r.wantWeather = false; }
     catch { if (!same()) return; r.wantWeather = !r.weather; toast('Couldn’t get the weather right now. The app will try again later.'); }
     saveRide(r); if (paintWeather && current === r) paintWeather();
   };
-  const nameTown = async () => {         // GPS gives no name, so find the town
+  /** Names a GPS location that has no name yet, reusing a name from another ride at the same spot if there is one. */
+  const nameTown = async () => {
     const {lat,lon} = r, named = x => (x.place || '').trim() || x.wxPlace;
     if (lat === undefined || named(r)) return;
     const twin = rides.find(x => x.lat === lat && x.lon === lon && named(x));
@@ -367,6 +414,7 @@ async function editView(r){
       r.wxPlace = name; saveRide(r); if (paintWeather && current === r) paintWeather();
     } catch {}                           // tries again next time the ride is opened
   };
+  /** Sets the ride's location, then looks up its town name and weather. */
   const setPlace = p => {
     r.lat = p.lat; r.lon = p.lon; r.wxPlace = p.wxPlace || '';
     r.place = p.place || '';
@@ -385,6 +433,7 @@ async function editView(r){
   const places = known.length ? [el('p',{class:'mute'}, 'Places you’ve ridden'), el('div',{class:'chips',style:'margin-bottom:12px'}, known.map(p => el('button',{class:'chip',type:'button',onclick:() => setPlace(p)}, p.name)))] : [];
   const town = el('input',{type:'text',placeholder:'Town or ZIP code','aria-label':'Town or ZIP code near the stable'});
   const found = el('div',{style:'margin-top:10px'});
+  /** Searches for the typed town and lists the matches. */
   const search = async e => {
     e.preventDefault(); if (!town.value.trim()) return;
     found.replaceChildren(el('p',{class:'mute'}, 'Searching…'));
@@ -401,6 +450,7 @@ async function editView(r){
   }}, 'Use where I am now');
 
   const ph = el('div',{class:'photos'});
+  /** Redraws the ride's photos. */
   const paintPhotos = async () => { const ps = await photosOf(r.id); ph.replaceChildren(...ps.map(p => el('button',{type:'button','aria-label':'Open photo',onclick:() => showPhoto(p, paintPhotos)}, el('img',{src:p.data,alt:'Ride photo'})))); };
   await paintPhotos();
   const pick = el('input',{type:'file',accept:'image/*',multiple:true,'aria-label':'Add photos',async onchange(e){
@@ -433,6 +483,7 @@ async function editView(r){
     })
   ];
 }
+/** Opens a photo full screen. The after callback runs if the photo is removed. */
 function showPhoto(p, after){
   const v = $('viewer'), close = () => { v.hidden = true; v.replaceChildren(); };
   const c = el('button',{class:'btn',type:'button',onclick:close}, 'Close');
@@ -440,6 +491,7 @@ function showPhoto(p, after){
     twoTap('Remove','Tap again to remove', async () => { await del('photos',p.id); close(); after(); })));
   v.hidden = false; c.focus();
 }
+/** Scales a photo down to at most 1600 pixels on its longest side and returns it as a JPEG data URL. */
 function shrink(file){
   return new Promise((ok,no) => {
     const url = URL.createObjectURL(file), im = new Image();
@@ -454,6 +506,7 @@ function shrink(file){
   });
 }
 
+/** Adds a horse, or returns the existing one with that name and marks it as being ridden again. */
 async function addHorse(name){
   name = name.trim(); if (!name) return null;
   const same = horses.find(h => h.name.toLowerCase() === name.toLowerCase());
@@ -461,9 +514,12 @@ async function addHorse(name){
   const h = {id:uid(), name, notes:'', retired:false};
   horses.push(h); await put('horses', h); return h;
 }
+/** Lists a horse's rides, newest first. */
 const ridesOf = h => rides.filter(r => r.horses.includes(h.id)).sort((a,b) => b.start - a.start);
+/** Builds the Horses tab. */
 async function horsesView(){
   const inp = el('input',{type:'text',placeholder:'Horse’s name','aria-label':'Horse’s name'});
+  /** Creates the summary card for a horse. */
   const card = h => { const rs = ridesOf(h); return el('button',{class:'card',type:'button',onclick:() => go('horse',h)},
     el('strong',{}, h.name), el('div',{class:'mute'}, rs.length ? `${rs.length} ${rs.length === 1 ? 'ride' : 'rides'} · ${dur(rs.reduce((s,r) => s+mins(r),0))} · last ${day(rs[0].start)}` : 'No rides yet')); };
   const on = horses.filter(h => !h.retired).sort((a,b) => a.name.localeCompare(b.name)), off = horses.filter(h => h.retired);
@@ -474,6 +530,7 @@ async function horsesView(){
     ...on.map(card), off.length ? el('h2',{}, 'Not riding now') : null, ...off.map(card)
   ];
 }
+/** Builds the page for one horse. */
 async function horseView(h){
   const rs = ridesOf(h), th = await thumbs();
   return [
@@ -489,10 +546,15 @@ async function horseView(h){
 
 // ---------- stats ----------
 const stats = {period:'year', from:'', to:'', horses:[], settings:[], types:[], ground:false, open:false, month:null, day:''};
+/** Formats a count with its word, such as "1 day" or "2 days". */
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const dayKey = t => toInput(t).slice(0,10);          // local date, like 2026-12-27
+/** Returns a timestamp's local date, such as "2026-12-27". */
+const dayKey = t => toInput(t).slice(0,10);
+/** Counts the different days in a list of rides. */
 const daysIn = list => new Set(list.map(r => dayKey(r.start))).size;
+/** Formats the total time of a list of rides. */
 const timeIn = list => dur(list.reduce((s,r) => s + mins(r), 0));
+/** Lists the rides that match the Stats filters, and the chosen period if usePeriod is true. */
 function statRides(usePeriod){
   const today = dayKey(Date.now()), {period,from,to} = stats;
   return rides.filter(r => {
@@ -507,21 +569,26 @@ function statRides(usePeriod){
     return (!from || k >= from) && (!to || k <= to);
   });
 }
-function groupRides(list, keysOf){                   // [key, rides] pairs, most days first
+/** Groups rides into [key, rides] pairs, most days first. keysOf returns the keys for a ride, which can be in several groups. */
+function groupRides(list, keysOf){
   const m = new Map();
   for (const r of list) for (const k of keysOf(r)) { if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
   return [...m].sort((a,b) => daysIn(b[1]) - daysIn(a[1]) || b[1].length - a[1].length);
 }
+/** Builds the Stats tab. */
 async function statsView(){
   if (!rides.length) return [el('h1',{}, 'Stats'), el('p',{class:'mute'}, 'Your stats will show up here once you’ve logged a ride.')];
   const th = await thumbs();
   stats.horses = stats.horses.filter(id => horses.some(h => h.id === id));
   if (!stats.month) { const n = new Date(); stats.month = [n.getFullYear(), n.getMonth()]; }
   const periods = el('div',{class:'chips'}), filters = el('div'), count = el('summary'), out = el('div');
+  /** Creates a labeled date input for the custom period. */
   const date = (key,label) => el('div',{}, el('label',{for:'s-'+key}, label), el('input',{id:'s-'+key,type:'date',value:stats[key],onchange(e){ stats[key] = e.target.value; paint(); }}));
   const dates = el('div',{class:'dates'}, date('from','From'), date('to','To'));
   const more = el('details',{class:'filters',open:stats.open,ontoggle(){ stats.open = more.open; }}, count, filters);
+  /** Creates a chip that runs tap, then redraws the stats. */
   const chip = (key, label, on, tap) => el('button',{class:'chip',type:'button','data-k':key,'aria-pressed':String(on),onclick(){ tap(); paint(); }}, label);
+  /** Creates a titled group of filter chips where several can be picked. */
   const pickMany = (key, title, opts) => [el('div',{class:'lab'}, title), el('div',{class:'chips'}, opts.map(([v,label]) =>
     chip(key+v, label, stats[key].includes(v), () => { stats[key] = stats[key].includes(v) ? stats[key].filter(x => x !== v) : [...stats[key], v]; })))];
   const ground = el('button',{class:'switch',type:'button',onclick(){
@@ -531,6 +598,7 @@ async function statsView(){
   }}, 'Include groundwork and lunging', el('span',{'aria-hidden':'true'}));
   ground.setAttribute('role','switch');
 
+  /** Creates a titled bar list of days per group. The optional open callback makes rows tappable. */
   const bars = (title, groups, label, open) => {
     const max = Math.max(...groups.map(g => daysIn(g[1])));
     return [el('h2',{}, title), ...groups.map(([k,list]) => {
@@ -541,8 +609,10 @@ async function statsView(){
         el('span',{class:'mute'}, `${plural(list.length,'ride')} · ${timeIn(list)}`));
     })];
   };
+  /** Builds the month calendar and the rides for the picked day. */
   const calendar = () => {
     const [y,m] = stats.month, first = new Date(y,m,1), byDay = new Map(groupRides(statRides(false), r => [dayKey(r.start)]));
+    /** Creates a handler that moves the calendar by n months. */
     const move = n => () => { const d = new Date(y,m+n,1); stats.month = [d.getFullYear(), d.getMonth()]; stats.day = ''; paint(); };
     const cells = [];
     for (let i = 0; i < 7; i++) cells.push(el('div',{class:'dow'}, new Date(2023,0,1+i).toLocaleDateString(undefined,{weekday:'short'}).slice(0,3)));   // Jan 1, 2023 was a Sunday
@@ -565,6 +635,7 @@ async function statsView(){
       picked.length ? el('div',{class:'lab'}, day(picked[0].start)) : null,
       ...picked.map(r => rideCard(r, th[r.id]))];
   };
+  /** Creates the "How it went" bar for a list of rides, or null if none are rated. */
   const mood = (name, list) => {
     const parts = FEELS.map((f,i) => [f, i, list.filter(r => r.feel === f).length]).filter(p => p[2]);
     return parts.length ? el('div',{class:'bar'}, el('span',{class:'top'}, el('span',{}, name)),
@@ -572,6 +643,7 @@ async function statsView(){
       el('span',{class:'mute'}, parts.map(([f,,n]) => `${f} ${n}`).join(' · '))) : null;
   };
 
+  /** Redraws the filters and results for the current choices. */
   function paint(){
     const had = document.activeElement && document.activeElement.getAttribute('data-k');
     periods.replaceChildren(...[['month','This month'],['year','This year'],['all','All time'],['custom','Custom']].map(([k,t]) => chip('p'+k, t, stats.period === k, () => { stats.period = k; })));
@@ -587,6 +659,7 @@ async function statsView(){
     const wrong = stats.period === 'custom' && stats.from && stats.to && stats.from > stats.to;
     const list = wrong ? [] : statRides(true), total = daysIn(list);
     const byHorse = groupRides(list, r => { const ids = stats.horses.length ? r.horses.filter(h => stats.horses.includes(h)) : r.horses; return ids.length ? ids : ['']; });
+    /** Returns the label for a horse row. */
     const horseLabel = k => k ? horseName(k) : 'No horse picked';
     const rated = list.filter(r => FEELS.includes(r.feel)), unrated = list.length - rated.length;
     const head = {month:'Days ridden this month', year:'Days ridden this year', all:'Days ridden, all time', custom:'Days ridden, custom dates'}[stats.period];
@@ -611,6 +684,7 @@ async function statsView(){
   return [el('h1',{}, 'Stats'), periods, dates, more, ground, out];
 }
 
+/** Builds the Backup tab: backup, restore and units. */
 async function backupView(){
   const last = ls.get('backup');
   const units = el('select',{id:'units',onchange(e){ ls.set('units', e.target.value); }}, el('option',{value:'us'}, '°F and mph'), el('option',{value:'metric'}, '°C and km/h'));
@@ -645,14 +719,17 @@ async function backupView(){
     el('p',{class:'mute',style:'margin-top:24px'}, 'Weather data by Open-Meteo.com. Looking it up sends your approximate location (within about a kilometer) and the ride date. Town searches go there too. To name the town you rode in, the approximate location is also sent to OpenStreetMap. Town names ', el('a',{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener',style:'color:inherit'}, '© OpenStreetMap contributors'), '.')
   ];
 }
+/** Checks a backup and adds its records to this device, replacing any with the same id. Returns the number of rides. */
 async function restore(d){
   if (!d || d.app !== 'ride-journal' || ![d.rides,d.horses,d.photos].every(Array.isArray)) throw new Error('format');
+  /** Returns true if x is a string. */
   const str = x => typeof x === 'string';
   if (!d.rides.every(r => r && str(r.id) && Number.isFinite(r.start) && Array.isArray(r.horses)) || !d.horses.every(h => h && str(h.id) && str(h.name)) ||
       !d.photos.every(p => p && str(p.id) && str(p.rideId) && str(p.data) && p.data.startsWith('data:image/'))) throw new Error('format');
   for (const s of ['horses','photos','rides']) for (const x of d[s]) await put(s,x);
   await load(); return d.rides.length;
 }
+/** Loads all rides and horses into memory. */
 async function load(){ rides = await all('rides'); horses = await all('horses'); }
 
 (async () => {
